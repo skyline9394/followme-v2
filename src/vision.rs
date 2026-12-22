@@ -1,4 +1,5 @@
 use crate::config::Config;
+use image::{GenericImageView, RgbaImage};
 use std::time::Instant;
 use xcap::Window;
 
@@ -19,7 +20,7 @@ impl VisionTracker {
         }
     }
 
-    pub fn get_leader_offset(&mut self) -> (f32, f32, bool) {
+    pub fn get_leader_offset(&mut self) -> (f32, f32, bool, Option<RgbaImage>) {
         let windows = Window::all().unwrap_or_default();
         let game_window = windows.into_iter().find(|w| {
             w.title().contains(&self.config.target_window_title)
@@ -27,26 +28,74 @@ impl VisionTracker {
 
         if let Some(window) = game_window {
             if let Ok(dyn_img) = window.capture_image() {
-                // Use .width() and .height() directly to avoid trait import issues
                 let width = dyn_img.width() as f32;
                 let height = dyn_img.height() as f32;
+                let center_x = width / 2.0;
+                let center_y = height / 2.0;
 
-                // Simulated offset for testing (replace with actual pixel matching later)
-                let simulated_find_x = (width / 2.0) + 50.0;
-                let simulated_find_y = height - 100.0;
+                let roi_half_w = self.config.crop_size as f32 / 2.0;
+                let roi_h = self.config.crop_size as f32;
+                let roi_x_start = (center_x - roi_half_w).max(0.0) as u32;
+                let roi_x_end = (center_x + roi_half_w).min(width) as u32;
+                let roi_y_end = (center_y - self.config.name_y_offset_px).max(0.0) as u32;
+                let roi_y_start = (roi_y_end as f32 - roi_h).max(0.0) as u32;
 
-                let offset_x = simulated_find_x - (width / 2.0);
-                let offset_y = simulated_find_y - (height - 50.0);
+                let mut sum_x = 0.0;
+                let mut sum_y = 0.0;
+                let mut count = 0;
+                let max_distance = 441.67;
 
-                self.last_valid_offset_x = offset_x;
-                self.last_valid_offset_y = offset_y;
-                self.last_seen_time = Instant::now();
+                for y in roi_y_start..roi_y_end {
+                    for x in roi_x_start..roi_x_end {
+                        let pixel = dyn_img.get_pixel(x, y);
+                        let dr = pixel[0] as f32 - 255.0;
+                        let dg = pixel[1] as f32 - 255.0;
+                        let db = pixel[2] as f32 - 255.0;
+                        let distance = (dr * dr + dg * dg + db * db).sqrt();
+                        let similarity = 1.0 - (distance / max_distance);
 
-                return (offset_x, offset_y, true);
+                        if similarity > self.config.similarity_threshold {
+                            sum_x += x as f32;
+                            sum_y += y as f32;
+                            count += 1;
+                        }
+                    }
+                }
+
+                let crop_w = roi_x_end - roi_x_start;
+                let crop_h = roi_y_end - roi_y_start;
+                let crop_img = dyn_img
+                    .crop_imm(roi_x_start, roi_y_start, crop_w, crop_h)
+                    .to_rgba8();
+
+                if count > 20 {
+                    let centroid_x = sum_x / count as f32;
+                    let centroid_y = sum_y / count as f32;
+                    let offset_x = centroid_x - center_x;
+                    let offset_y = centroid_y - center_y;
+
+                    self.last_valid_offset_x = offset_x;
+                    self.last_valid_offset_y = offset_y;
+                    self.last_seen_time = Instant::now();
+
+                    return (offset_x, offset_y, true, Some(crop_img));
+                }
+
+                return (
+                    self.last_valid_offset_x,
+                    self.last_valid_offset_y,
+                    false,
+                    Some(crop_img),
+                );
             }
         }
 
-        (self.last_valid_offset_x, self.last_valid_offset_y, false)
+        (
+            self.last_valid_offset_x,
+            self.last_valid_offset_y,
+            false,
+            None,
+        )
     }
 
     pub fn pixels_to_meters(&self, pixels: f32) -> f32 {

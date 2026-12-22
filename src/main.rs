@@ -160,7 +160,10 @@ impl eframe::App for PoE2FollowerApp {
 
                     if watcher.check_for_portal() {
                         self.status_message = "🌀 PORTAL DETECTED! Interacting...".to_string();
-                        ui.colored_label(egui::Color32::MAGENTA, &self.status_message);
+                        ui.colored_label(
+                            egui::Color32::from_rgb(255, 0, 255),
+                            &self.status_message,
+                        );
                         controller.press_button(XButtons::A);
                         std::thread::sleep(randomize_delay(
                             self.config.portal_interact_delay_ms,

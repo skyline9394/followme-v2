@@ -1,5 +1,5 @@
 use crate::config::Config;
-use image::{GenericImageView, RgbaImage};
+use image::RgbaImage;
 use std::time::Instant;
 use xcap::Window;
 
@@ -64,9 +64,9 @@ impl VisionTracker {
 
                 let crop_w = roi_x_end - roi_x_start;
                 let crop_h = roi_y_end - roi_y_start;
-                let crop_img = dyn_img
-                    .crop_imm(roi_x_start, roi_y_start, crop_w, crop_h)
-                    .to_rgba8();
+                let crop_img =
+                    image::imageops::crop_imm(&dyn_img, roi_x_start, roi_y_start, crop_w, crop_h)
+                        .to_image();
 
                 if count > 20 {
                     let centroid_x = sum_x / count as f32;

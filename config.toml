@@ -1,0 +1,15 @@
+leader_name = "嘟嘟車"
+target_window_title = "[#] Path of Exile 2 [#]"
+auto_focus = true
+mirror_p2 = true
+follow_distance_meters = 8.0
+full_speed_meters = 18.0
+catchup_roll_meters = 20.0
+yield_distance_meters = 3.5
+pixels_per_meter = 6.5
+crop_size = 420
+font_size_px = 16
+similarity_threshold = 0.42
+name_y_offset_px = 14.0
+client_txt_path = 'F:\Steam\steamapps\common\Path of Exile 2\logs\Client.txt'
+portal_interact_delay_ms = 600

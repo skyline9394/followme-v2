@@ -20,11 +20,12 @@ impl VisionTracker {
         }
     }
 
+    /// Returns (offset_x, offset_y, is_visible, debug_crop_image)
     pub fn get_leader_offset(&mut self) -> (f32, f32, bool, Option<RgbaImage>) {
         let windows = Window::all().unwrap_or_default();
-        let game_window = windows.into_iter().find(|w| {
-            w.title().contains(&self.config.target_window_title)
-        });
+        let game_window = windows
+            .into_iter()
+            .find(|w| w.title().contains(&self.config.target_window_title));
 
         if let Some(window) = game_window {
             if let Ok(dyn_img) = window.capture_image() {
@@ -35,6 +36,7 @@ impl VisionTracker {
 
                 let roi_half_w = self.config.crop_size as f32 / 2.0;
                 let roi_h = self.config.crop_size as f32;
+
                 let roi_x_start = (center_x - roi_half_w).max(0.0) as u32;
                 let roi_x_end = (center_x + roi_half_w).min(width) as u32;
                 let roi_y_end = (center_y - self.config.name_y_offset_px).max(0.0) as u32;
@@ -43,14 +45,22 @@ impl VisionTracker {
                 let mut sum_x = 0.0;
                 let mut sum_y = 0.0;
                 let mut count = 0;
+
+                let target_r = 255.0;
+                let target_g = 255.0;
+                let target_b = 255.0;
                 let max_distance = 441.67;
 
                 for y in roi_y_start..roi_y_end {
                     for x in roi_x_start..roi_x_end {
                         let pixel = dyn_img.get_pixel(x, y);
-                        let dr = pixel[0] as f32 - 255.0;
-                        let dg = pixel[1] as f32 - 255.0;
-                        let db = pixel[2] as f32 - 255.0;
+                        let r = pixel[0] as f32;
+                        let g = pixel[1] as f32;
+                        let b = pixel[2] as f32;
+
+                        let dr = r - target_r;
+                        let dg = g - target_g;
+                        let db = b - target_b;
                         let distance = (dr * dr + dg * dg + db * db).sqrt();
                         let similarity = 1.0 - (distance / max_distance);
 
@@ -89,7 +99,6 @@ impl VisionTracker {
                 );
             }
         }
-
         (
             self.last_valid_offset_x,
             self.last_valid_offset_y,

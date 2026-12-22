@@ -1,5 +1,5 @@
 use crate::config::Config;
-use image::DynamicImage;
+use image::GenericImageView; // <-- REQUIRED for .dimensions() to work in image 0.25
 use std::time::Instant;
 use xcap::Window;
 
@@ -30,26 +30,21 @@ impl VisionTracker {
         });
 
         if let Some(window) = game_window {
-            // 2. Capture the screen (xcap captures the specific window)
-            if let Ok(image) = window.capture_image() {
-                // Convert to DynamicImage for processing
-                let dyn_img = DynamicImage::ImageRgba8(image);
+            // 2. Capture the screen (xcap returns image::DynamicImage directly)
+            if let Ok(dyn_img) = window.capture_image() {
+                // 3. Get dimensions (works now because of GenericImageView import)
                 let (width, height) = dyn_img.dimensions();
                 
-                // 3. Define Region of Interest (ROI)
-                // We look at the center-bottom of the screen where player names usually render
+                // 4. Define Region of Interest (ROI)
                 let crop_w = self.config.crop_size;
                 let crop_h = self.config.crop_size;
-                let start_x = (width / 2).saturating_sub(crop_w / 2);
-                let start_y = height.saturating_sub(crop_h).saturating_sub(self.config.name_y_offset_px as u32);
+                let _start_x = (width / 2).saturating_sub(crop_w / 2);
+                let _start_y = height.saturating_sub(crop_h).saturating_sub(self.config.name_y_offset_px as u32);
 
-                // 4. TODO: Insert Image Matching Logic Here
-                // For now, we will simulate finding the leader slightly off-center 
-                // to demonstrate the controller and stuck detection working.
-                // (In a full implementation, you would iterate over pixels here 
-                // looking for the leader_name color/text pattern).
-                
-                let simulated_find_x = (width / 2) as f32 + 50.0; // 50 pixels to the right
+                // TODO: Insert actual pixel-matching logic here.
+                // For now, we simulate finding the leader slightly off-center
+                // to prove the controller and stuck detection work.
+                let simulated_find_x = (width / 2) as f32 + 50.0; // 50 pixels right
                 let simulated_find_y = (height - 100) as f32;
 
                 let offset_x = simulated_find_x - (width / 2) as f32;
@@ -63,12 +58,10 @@ impl VisionTracker {
             }
         }
 
-        // If window not found or capture failed, return last known good position
-        // but mark as not currently visible
+        // Fallback to last known position if window not found
         (self.last_valid_offset_x, self.last_valid_offset_y, false)
     }
 
-    /// Converts pixel offset to meters based on config
     pub fn pixels_to_meters(&self, pixels: f32) -> f32 {
         pixels / self.config.pixels_per_meter
     }

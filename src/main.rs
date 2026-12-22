@@ -3,7 +3,7 @@
 mod config;
 mod controller;
 mod stuck;
-mod vision; // <-- NEW MODULE
+mod vision;
 
 use config::Config;
 use controller::{GameController, randomize_delay};
@@ -59,7 +59,6 @@ impl eframe::App for PoE2FollowerApp {
             if self.running {
                 ui.colored_label(egui::Color32::GREEN, "● Active");
                 
-                // 1. Get vision data
                 if let (Some(vision), Some(controller)) = (&mut self.vision_tracker, &mut self.game_controller) {
                     let (offset_x_px, offset_y_px, is_visible) = vision.get_leader_offset();
                     
@@ -67,32 +66,26 @@ impl eframe::App for PoE2FollowerApp {
                     let distance_y_m = vision.pixels_to_meters(offset_y_px.abs());
                     let current_distance = (distance_x_m.powi(2) + distance_y_m.powi(2)).sqrt();
 
-                    // 2. Check if stuck
                     if self.stuck_detector.update(current_distance, delta_time) {
                         self.status_message = format!("⚠ RECOVERY MODE (Stuck! Dist: {:.1}m)", current_distance);
                         ui.colored_label(egui::Color32::YELLOW, &self.status_message);
                         
                         // Recovery action: Jump and move slightly right
-                        controller.press_button(XButtons::A); // Jump
+                        controller.press_button(XButtons::A); // Jump (XButtons::A is u16, matches our signature)
                         controller.set_movement(0.8, 0.0);    // Move right
                         
-                        // Release jump after a short randomized delay
-                        // Note: In a real loop, you'd manage this with a timer, 
-                        // but for simplicity, we release it next frame if not stuck.
+                        // Release jump next frame to simulate a tap
                         controller.release_button(XButtons::A);
                         
                     } else {
-                        // 3. Normal Following Logic
                         if current_distance > self.config.follow_distance_meters {
                             self.status_message = format!("✓ Following (Dist: {:.1}m)", current_distance);
                             ui.colored_label(egui::Color32::GREEN, &self.status_message);
 
                             // Calculate joystick values (-1.0 to 1.0)
-                            // Normalize by full_speed_meters to get a 0.0 to 1.0 magnitude
                             let magnitude = (current_distance / self.config.full_speed_meters).clamp(0.1, 1.0);
-                            
                             let dir_x = (offset_x_px / current_distance.max(0.1)) * magnitude;
-                            let dir_y = (offset_y_px / current_distance.max(0.1)) * magnitude; // Note: Y might need inverting depending on screen coords
+                            let dir_y = (offset_y_px / current_distance.max(0.1)) * magnitude;
 
                             controller.set_movement(dir_x as f32, dir_y as f32);
                         } else {
@@ -108,7 +101,6 @@ impl eframe::App for PoE2FollowerApp {
                 self.status_message = String::from("○ Paused");
                 ui.colored_label(egui::Color32::GRAY, &self.status_message);
                 
-                // Ensure controller is released when paused
                 if let Some(controller) = &mut self.game_controller {
                     controller.set_movement(0.0, 0.0);
                 }

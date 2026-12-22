@@ -1,17 +1,26 @@
 use rand::Rng;
+use std::rc::Rc;
 use std::time::Duration;
+use vigem_client::{Client, TargetId, XButtons, XGamepad, Xbox360Wired};
 
 pub struct GameController {
-    // Note: Adjust these types based on your exact vigem-client version
-    client: vigem_client::Client,
-    target: vigem_client::targets::Xbox360Wired,
+    target: Xbox360Wired,
+    gamepad: XGamepad,
 }
 
 impl GameController {
     pub fn new() -> Self {
-        let mut client = vigem_client::Client::connect().expect("Failed to connect to ViGEm");
-        let target = client.plugin(vigem_client::TargetId::Xbox360Wired).expect("Failed to plugin target");
-        Self { client, target }
+        // Use Rc to share the client connection with the target
+        let client = Rc::new(Client::connect().expect("Failed to connect to ViGEm"));
+        let mut target = Xbox360Wired::new(client, TargetId::XBOX360_WIRED);
+
+        target.plugin().expect("Failed to plugin target");
+        target.wait_ready().expect("Target not ready");
+
+        Self {
+            target,
+            gamepad: XGamepad::default(),
+        }
     }
 
     /// Sets the left stick with built-in humanization (jitter)
@@ -21,20 +30,22 @@ impl GameController {
         let final_x = (x + rng.gen_range(-0.05..=0.05)).clamp(-1.0, 1.0);
         let final_y = (y + rng.gen_range(-0.05..=0.05)).clamp(-1.0, 1.0);
 
-        // Update virtual controller (method names may vary slightly by vigem-client version)
-        self.target.set_value(vigem_client::XGamepad::LeftThumbX, final_x);
-        self.target.set_value(vigem_client::XGamepad::LeftThumbY, final_y);
-        self.target.update();
+        // XGamepad expects i16 for thumbsticks, range is -32768 to 32767
+        self.gamepad.thumb_lx = (final_x * 32767.0) as i16;
+        self.gamepad.thumb_ly = (final_y * 32767.0) as i16;
+
+        let _ = self.target.update(&self.gamepad);
     }
 
-    pub fn press_button(&mut self, button: vigem_client::XButtons) {
-        self.target.set_button_state(button, true);
-        self.target.update();
+    /// Takes a u16 button flag (e.g., XButtons::A)
+    pub fn press_button(&mut self, button: u16) {
+        self.gamepad.buttons = XButtons { raw: self.gamepad.buttons.raw | button };
+        let _ = self.target.update(&self.gamepad);
     }
 
-    pub fn release_button(&mut self, button: vigem_client::XButtons) {
-        self.target.set_button_state(button, false);
-        self.target.update();
+    pub fn release_button(&mut self, button: u16) {
+        self.gamepad.buttons = XButtons { raw: self.gamepad.buttons.raw & !button };
+        let _ = self.target.update(&self.gamepad);
     }
 }
 

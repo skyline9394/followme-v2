@@ -4,13 +4,13 @@ use std::time::Duration;
 use vigem_client::{Client, TargetId, XButtons, XGamepad, Xbox360Wired};
 
 pub struct GameController {
-    target: Xbox360Wired,
+    // Xbox360Wired requires a generic parameter for the client reference
+    target: Xbox360Wired<Rc<Client>>,
     gamepad: XGamepad,
 }
 
 impl GameController {
     pub fn new() -> Self {
-        // Use Rc to share the client connection with the target
         let client = Rc::new(Client::connect().expect("Failed to connect to ViGEm"));
         let mut target = Xbox360Wired::new(client, TargetId::XBOX360_WIRED);
 
@@ -23,10 +23,8 @@ impl GameController {
         }
     }
 
-    /// Sets the left stick with built-in humanization (jitter)
     pub fn set_movement(&mut self, x: f32, y: f32) {
         let mut rng = rand::thread_rng();
-        // Add up to 5% jitter to make it look human
         let final_x = (x + rng.gen_range(-0.05..=0.05)).clamp(-1.0, 1.0);
         let final_y = (y + rng.gen_range(-0.05..=0.05)).clamp(-1.0, 1.0);
 
@@ -37,7 +35,6 @@ impl GameController {
         let _ = self.target.update(&self.gamepad);
     }
 
-    /// Takes a u16 button flag (e.g., XButtons::A)
     pub fn press_button(&mut self, button: u16) {
         self.gamepad.buttons = XButtons { raw: self.gamepad.buttons.raw | button };
         let _ = self.target.update(&self.gamepad);
@@ -49,7 +46,6 @@ impl GameController {
     }
 }
 
-/// Randomizes a delay in milliseconds (e.g., base 600ms ± 150ms)
 pub fn randomize_delay(base_ms: u64, variance_ms: u64) -> Duration {
     let mut rng = rand::thread_rng();
     let variance = rng.gen_range(0..=variance_ms);

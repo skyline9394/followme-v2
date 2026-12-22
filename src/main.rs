@@ -6,7 +6,7 @@ mod stuck;
 mod vision;
 
 use config::Config;
-use controller::{GameController, randomize_delay};
+use controller::GameController;
 use stuck::StuckDetector;
 use vision::VisionTracker;
 use eframe::egui;
@@ -60,7 +60,7 @@ impl eframe::App for PoE2FollowerApp {
                 ui.colored_label(egui::Color32::GREEN, "● Active");
                 
                 if let (Some(vision), Some(controller)) = (&mut self.vision_tracker, &mut self.game_controller) {
-                    let (offset_x_px, offset_y_px, is_visible) = vision.get_leader_offset();
+                    let (offset_x_px, offset_y_px, _is_visible) = vision.get_leader_offset();
                     
                     let distance_x_m = vision.pixels_to_meters(offset_x_px.abs());
                     let distance_y_m = vision.pixels_to_meters(offset_y_px.abs());
@@ -70,11 +70,8 @@ impl eframe::App for PoE2FollowerApp {
                         self.status_message = format!("⚠ RECOVERY MODE (Stuck! Dist: {:.1}m)", current_distance);
                         ui.colored_label(egui::Color32::YELLOW, &self.status_message);
                         
-                        // Recovery action: Jump and move slightly right
-                        controller.press_button(XButtons::A); // Jump (XButtons::A is u16, matches our signature)
-                        controller.set_movement(0.8, 0.0);    // Move right
-                        
-                        // Release jump next frame to simulate a tap
+                        controller.press_button(XButtons::A);
+                        controller.set_movement(0.8, 0.0);
                         controller.release_button(XButtons::A);
                         
                     } else {
@@ -82,7 +79,6 @@ impl eframe::App for PoE2FollowerApp {
                             self.status_message = format!("✓ Following (Dist: {:.1}m)", current_distance);
                             ui.colored_label(egui::Color32::GREEN, &self.status_message);
 
-                            // Calculate joystick values (-1.0 to 1.0)
                             let magnitude = (current_distance / self.config.full_speed_meters).clamp(0.1, 1.0);
                             let dir_x = (offset_x_px / current_distance.max(0.1)) * magnitude;
                             let dir_y = (offset_y_px / current_distance.max(0.1)) * magnitude;
@@ -91,12 +87,12 @@ impl eframe::App for PoE2FollowerApp {
                         } else {
                             self.status_message = format!("✓ In Position (Dist: {:.1}m)", current_distance);
                             ui.colored_label(egui::Color32::BLUE, &self.status_message);
-                            controller.set_movement(0.0, 0.0); // Stop moving
+                            controller.set_movement(0.0, 0.0);
                         }
                     }
                 }
                 
-                ctx.request_repaint(); // Keep looping while running
+                ctx.request_repaint();
             } else {
                 self.status_message = String::from("○ Paused");
                 ui.colored_label(egui::Color32::GRAY, &self.status_message);

@@ -21,6 +21,7 @@ struct PoE2FollowerApp {
     vision_tracker: Option<VisionTracker>,
     game_controller: Option<GameController>,
     status_message: String,
+    save_message: String,
 }
 
 impl PoE2FollowerApp {
@@ -34,6 +35,7 @@ impl PoE2FollowerApp {
             vision_tracker: Some(VisionTracker::new(config)),
             game_controller: Some(GameController::new()),
             status_message: String::from("Ready"),
+            save_message: String::new(),
         }
     }
 }
@@ -44,6 +46,77 @@ impl eframe::App for PoE2FollowerApp {
         let delta_time = now.duration_since(self.last_frame).as_secs_f32();
         self.last_frame = now;
 
+        egui::SidePanel::right("config_panel").show(ctx, |ui| {
+            ui.heading("Configuration");
+            ui.separator();
+
+            ui.label("Leader Name:");
+            ui.text_edit_singleline(&mut self.config.leader_name);
+
+            ui.label("Window Title:");
+            ui.text_edit_singleline(&mut self.config.target_window_title);
+
+            ui.separator();
+            ui.label("Movement Settings:");
+            ui.add(
+                egui::Slider::new(&mut self.config.follow_distance_meters, 1.0..=30.0)
+                    .text("Follow Dist (m)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.config.full_speed_meters, 5.0..=50.0)
+                    .text("Full Speed (m)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.config.catchup_roll_meters, 5.0..=50.0)
+                    .text("Catchup Roll (m)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.config.yield_distance_meters, 1.0..=10.0)
+                    .text("Yield Dist (m)"),
+            );
+
+            ui.separator();
+            ui.label("Vision Settings:");
+            ui.add(
+                egui::Slider::new(&mut self.config.pixels_per_meter, 1.0..=20.0)
+                    .text("Pixels/Meter"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.config.crop_size, 100..=1000)
+                    .text("Crop Size (px)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.config.similarity_threshold, 0.1..=0.9)
+                    .text("Similarity Thresh"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.config.name_y_offset_px, 0.0..=100.0)
+                    .text("Name Y Offset (px)"),
+            );
+
+            ui.separator();
+            ui.label("Toggles:");
+            ui.checkbox(&mut self.config.auto_focus, "Auto Focus");
+            ui.checkbox(&mut self.config.mirror_p2, "Mirror P2");
+
+            ui.separator();
+            if ui.button("💾 Save to config.toml").clicked() {
+                match toml::to_string(&self.config) {
+                    Ok(toml_str) => {
+                        if let Err(e) = std::fs::write("config.toml", toml_str) {
+                            self.save_message = format!("❌ Error: {}", e);
+                        } else {
+                            self.save_message = "✅ Saved successfully!".to_string();
+                        }
+                    }
+                    Err(e) => self.save_message = format!("❌ Serialize error: {}", e),
+                }
+            }
+            if !self.save_message.is_empty() {
+                ui.colored_label(egui::Color32::LIGHT_GREEN, &self.save_message);
+            }
+        });
+
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("PoE 2 Follower v2");
             
@@ -51,7 +124,10 @@ impl eframe::App for PoE2FollowerApp {
             
             ui.separator();
             ui.label(format!("Target: {}", self.config.leader_name));
-            ui.label(format!("Follow Distance: {}m", self.config.follow_distance_meters));
+            ui.label(format!(
+                "Follow Distance: {:.1}m",
+                self.config.follow_distance_meters
+            ));
             
             ui.separator();
             ui.label("Status:");
@@ -60,6 +136,8 @@ impl eframe::App for PoE2FollowerApp {
                 ui.colored_label(egui::Color32::GREEN, "● Active");
                 
                 if let (Some(vision), Some(controller)) = (&mut self.vision_tracker, &mut self.game_controller) {
+                    vision.config = self.config.clone();
+
                     let (offset_x_px, offset_y_px, _is_visible) = vision.get_leader_offset();
                     
                     let distance_x_m = vision.pixels_to_meters(offset_x_px.abs());
@@ -107,7 +185,7 @@ impl eframe::App for PoE2FollowerApp {
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([350.0, 300.0]),
+        viewport: egui::ViewportBuilder::default().with_inner_size([600.0, 400.0]),
         ..Default::default()
     };
     eframe::run_native(

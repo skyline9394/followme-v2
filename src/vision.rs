@@ -3,7 +3,7 @@ use std::time::Instant;
 use xcap::Window;
 
 pub struct VisionTracker {
-    config: Config,
+    pub config: Config,
     last_valid_offset_x: f32,
     last_valid_offset_y: f32,
     last_seen_time: Instant,
